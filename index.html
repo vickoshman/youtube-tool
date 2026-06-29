@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YouTube B1 Video Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&family=Lato:wght@400;700&family=Montserrat:wght@400;500&family=Nunito:wght@400;500&family=Open+Sans:wght@400;500&family=Poppins:wght@400;500&family=PT+Sans:wght@400;700&family=Raleway:wght@400;500&family=Roboto:wght@400;500&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<!-- MP4 muxer for fast WebCodecs export (falls back to real-time WebM recording if unavailable) -->
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5/build/mp4-muxer.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f1117; color: #e8eaf0; min-height: 100vh; display: flex; }
+
+  #sidebar { width: 420px; min-width: 420px; background: #161b27; border-right: 1px solid #2a3045; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  #sidebar-header { padding: 20px 24px 16px; border-bottom: 1px solid #2a3045; flex-shrink: 0; }
+  #sidebar-header h1 { font-size: 16px; font-weight: 600; color: #e8eaf0; }
+  #sidebar-header p { font-size: 12px; color: #6b7499; margin-top: 3px; }
+
+  #settings-toggle { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; cursor: pointer; user-select: none; font-size: 12px; font-weight: 500; color: #8899cc; border-bottom: 1px solid #2a3045; flex-shrink: 0; }
+  #settings-toggle:hover { color: #5b8dee; }
+  #settings-panel { padding: 10px 12px; flex-shrink: 0; display: flex; flex-direction: column; gap: 7px; border-bottom: 1px solid #2a3045; }
+  #settings-panel.collapsed { display: none; }
+  .srow { display: flex; gap: 6px; align-items: center; }
+  .slabel { font-size: 11px; color: #6b7499; white-space: nowrap; }
+  .sinput { flex: 1; background: #131827; border: 1px solid #2a3045; border-radius: 6px; color: #c8cde0; font-size: 12px; padding: 6px 8px; outline: none; font-family: inherit; }
+  .sinput:focus { border-color: #5b8dee; }
+  .divider { height: 1px; background: #2a3045; }
+  .cswatch { width: 26px; height: 26px; border-radius: 5px; border: 1px solid #2a3045; padding: 2px; background: #131827; cursor: pointer; flex-shrink: 0; }
+  .cswatch::-webkit-color-swatch-wrapper { padding: 0; border-radius: 3px; }
+  .cswatch::-webkit-color-swatch { border: none; border-radius: 3px; }
+  .chex { width: 70px !important; flex: none !important; font-family: monospace !important; font-size: 11px !important; }
+  .btn-reset { margin-top: 3px; align-self: flex-start; background: transparent; border: 1px solid #2a3045; border-radius: 6px; color: #6b7499; font-size: 11px; padding: 5px 10px; cursor: pointer; font-family: inherit; }
+  .btn-reset:hover { border-color: #e05555; color: #e05555; }
+
+  #segments-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  #segments-list::-webkit-scrollbar { width: 4px; }
+  #segments-list::-webkit-scrollbar-thumb { background: #2a3045; border-radius: 2px; }
+
+  .seg-card { background: #1e2435; border: 1px solid #2a3045; border-radius: 10px; overflow: hidden; flex-shrink: 0; }
+  .seg-card.active { border-color: #5b8dee; }
+  .seg-card.dragging { opacity: 0.4; }
+  .seg-card.drop-before { box-shadow: inset 0 3px 0 #5b8dee; }
+  .seg-card.drop-after  { box-shadow: inset 0 -3px 0 #5b8dee; }
+  .seg-drag { color: #4a5470; font-size: 15px; line-height: 1; cursor: grab; padding: 0 1px; flex-shrink: 0; user-select: none; }
+  .seg-drag:hover { color: #8899cc; }
+  .seg-drag:active { cursor: grabbing; }
+  .seg-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; user-select: none; }
+  .seg-num { width: 22px; height: 22px; border-radius: 50%; background: #2a3045; color: #8899cc; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .seg-card.active .seg-num { background: #5b8dee; color: #fff; }
+  .seg-title { flex: 1; background: transparent; border: none; outline: none; color: #e8eaf0; font-size: 13px; font-weight: 500; }
+  .seg-title::placeholder { color: #4a5470; }
+  .seg-del { width: 22px; height: 22px; border-radius: 4px; background: transparent; border: none; color: #4a5470; cursor: pointer; font-size: 18px; line-height: 1; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .seg-del:hover { color: #e05555; }
+  .seg-mv { width: 20px; height: 20px; border-radius: 4px; background: transparent; border: none; color: #4a5470; cursor: pointer; font-size: 10px; line-height: 1; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .seg-mv:hover { color: #5b8dee; }
+  .seg-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .seg-body textarea { width: 100%; height: 110px; background: #131827; border: 1px solid #2a3045; border-radius: 7px; color: #c8cde0; font-size: 12px; line-height: 1.6; padding: 8px 10px; resize: none; outline: none; font-family: inherit; }
+  .seg-body textarea:focus { border-color: #5b8dee; }
+  .seg-body textarea::placeholder { color: #3a4060; }
+  .adz { border: 1.5px dashed #2a3045; border-radius: 7px; padding: 10px; text-align: center; cursor: pointer; position: relative; }
+  .adz:hover, .adz.over { border-color: #5b8dee; background: rgba(91,141,238,0.05); }
+  .adz input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .adz.loaded input[type=file] { display: none; }   /* don't let the overlay swallow the ✕ click */
+  .adz .dlabel { font-size: 11px; color: #6b7499; pointer-events: none; }
+  .adz .dlabel span { color: #5b8dee; }
+  .aloaded { pointer-events: auto; }                  /* re-enable clicks for the ✕ button */
+  .seg-dur { display: flex; align-items: center; gap: 8px; }
+  .seg-dur span { font-size: 11px; color: #6b7499; white-space: nowrap; }
+  .seg-dur input { flex: 1; background: #131827; border: 1px solid #2a3045; border-radius: 6px; color: #c8cde0; font-size: 12px; padding: 6px 8px; outline: none; font-family: inherit; }
+  .seg-dur input:focus { border-color: #5b8dee; }
+  .seg-count { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+  .seg-count input { accent-color: #5b8dee; width: 14px; height: 14px; cursor: pointer; flex-shrink: 0; }
+  .seg-count span { font-size: 11px; color: #6b7499; user-select: none; }
+  .gen-btn { background: #1e2435; border: 1px solid #2a3045; color: #8899cc; border-radius: 7px; font-size: 11px; padding: 7px; cursor: pointer; font-family: inherit; }
+  .gen-btn:hover:not(:disabled) { border-color: #5b8dee; color: #5b8dee; }
+  .gen-btn:disabled { opacity: 0.6; cursor: default; }
+  .aloaded { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #7bcf96; }
+  .aicon { width: 20px; height: 20px; border-radius: 50%; background: rgba(123,207,150,0.15); display: flex; align-items: center; justify-content: center; font-size: 10px; flex-shrink: 0; }
+  .aclear { margin-left: auto; background: none; border: none; color: #4a5470; cursor: pointer; font-size: 14px; padding: 2px; }
+  .aclear:hover { color: #e05555; }
+
+  #sidebar-footer { padding: 12px; border-top: 1px solid #2a3045; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+  .btn { width: 100%; padding: 10px; border-radius: 8px; border: none; font-size: 13px; font-weight: 500; cursor: pointer; font-family: inherit; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-sec { background: #1e2435; border: 1px solid #2a3045; color: #8899cc; }
+  .btn-sec:hover:not(:disabled) { border-color: #5b8dee; color: #5b8dee; }
+  .btn-pri { background: #5b8dee; color: #fff; }
+  .btn-pri:hover:not(:disabled) { opacity: 0.88; }
+  .btn-exp { background: #2a9d5c; color: #fff; }
+  .btn-exp:hover:not(:disabled) { opacity: 0.88; }
+  .btn-clear { background: transparent; border: 1px solid #2a3045; color: #6b7499; }
+  .btn-clear:hover:not(:disabled) { border-color: #e05555; color: #e05555; }
+  #xhint { font-size: 11px; color: #c97a7a; line-height: 1.5; white-space: pre-line; padding: 0 2px; }
+  #xhint:empty { display: none; }
+
+  #preview-panel { flex: 1; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  #preview-header { padding: 16px 24px; border-bottom: 1px solid #2a3045; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+  #preview-header h2 { font-size: 13px; font-weight: 500; color: #6b7499; }
+  #pnav { display: flex; align-items: center; gap: 10px; }
+  #pnav button { width: 28px; height: 28px; border-radius: 6px; background: #1e2435; border: 1px solid #2a3045; color: #8899cc; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+  #pnav button:hover { border-color: #5b8dee; color: #5b8dee; }
+  #pnav button:disabled { opacity: 0.3; cursor: not-allowed; }
+  #pnav span { font-size: 12px; color: #6b7499; min-width: 60px; text-align: center; }
+  #canvas-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; background: #0f1117; overflow: hidden; }
+  #canvas-wrap canvas { max-width: 100%; max-height: 100%; border-radius: 6px; box-shadow: 0 8px 40px rgba(0,0,0,0.6); }
+  #pcontrols { padding: 14px 24px; border-top: 1px solid #2a3045; display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+  #play-btn { width: 36px; height: 36px; border-radius: 50%; background: #5b8dee; border: none; color: #fff; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  #pbwrap { flex: 1; height: 4px; background: #2a3045; border-radius: 2px; cursor: pointer; }
+  #pbfill { height: 100%; background: #5b8dee; border-radius: 2px; width: 0%; pointer-events: none; }
+  #tdisp { font-size: 11px; color: #6b7499; min-width: 70px; text-align: right; }
+
+  #chapters-panel { border-top: 1px solid #2a3045; padding: 12px 24px 16px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+  #chapters-head { display: flex; align-items: center; justify-content: space-between; }
+  #chapters-head span { font-size: 12px; color: #6b7499; }
+  #copy-ch { background: #1e2435; border: 1px solid #2a3045; color: #8899cc; border-radius: 6px; font-size: 11px; padding: 5px 12px; cursor: pointer; font-family: inherit; }
+  #copy-ch:hover { border-color: #5b8dee; color: #5b8dee; }
+  #chapters-text { width: 100%; height: 96px; background: #131827; border: 1px solid #2a3045; border-radius: 7px; color: #c8cde0; font-size: 12px; font-family: ui-monospace, Menlo, monospace; line-height: 1.6; padding: 8px 10px; resize: vertical; outline: none; }
+  #chapters-text:focus { border-color: #5b8dee; }
+
+  #xoverlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 100; align-items: center; justify-content: center; }
+  #xoverlay.on { display: flex; }
+  #xmodal { background: #161b27; border: 1px solid #2a3045; border-radius: 14px; padding: 32px 40px; text-align: center; min-width: 320px; }
+  #xmodal h3 { font-size: 16px; font-weight: 600; color: #e8eaf0; margin-bottom: 8px; }
+  #xmodal p { font-size: 13px; color: #6b7499; margin-bottom: 20px; }
+  #xbarwrap { width: 100%; height: 6px; background: #2a3045; border-radius: 3px; overflow: hidden; margin-bottom: 10px; }
+  #xbarfill { height: 100%; background: #5b8dee; border-radius: 3px; width: 0%; }
+  #xpct { font-size: 12px; color: #5b8dee; font-weight: 600; }
+
+  .btn-magic { background: linear-gradient(90deg,#7b5bee,#5b8dee); color: #fff; font-weight: 600; }
+  .btn-magic:hover:not(:disabled) { opacity: 0.9; }
+
+  .modal-ov { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 100; align-items: center; justify-content: center; }
+  .modal-ov.on { display: flex; }
+  .modal-box { background: #161b27; border: 1px solid #2a3045; border-radius: 14px; padding: 24px; width: min(640px,90vw); }
+  .modal-box h3 { font-size: 16px; font-weight: 600; color: #e8eaf0; margin-bottom: 6px; }
+  .modal-box p { font-size: 12px; color: #6b7499; margin-bottom: 12px; line-height: 1.5; }
+  .modal-box code { background: #131827; padding: 1px 5px; border-radius: 4px; color: #8fb0ff; }
+  .modal-box textarea { width: 100%; height: 300px; background: #131827; border: 1px solid #2a3045; border-radius: 8px; color: #c8cde0; font-size: 13px; line-height: 1.6; padding: 10px; resize: vertical; outline: none; font-family: ui-monospace, Menlo, monospace; }
+  .modal-box textarea:focus { border-color: #5b8dee; }
+  .modal-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  .modal-btns .btn { width: auto; padding: 9px 18px; }
+  .imp-row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .imp-row input, .imp-row select { background: #131827; border: 1px solid #2a3045; border-radius: 6px; color: #c8cde0; font-size: 12px; padding: 8px; outline: none; font-family: inherit; }
+  .imp-row input:focus, .imp-row select:focus { border-color: #5b8dee; }
+  #imp-topic { flex: 1; }
+  #imp-count { width: 56px; }
+  .imp-row .btn { width: auto; white-space: nowrap; padding: 8px 14px; }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <div id="sidebar-header">
+    <h1>🎬 YouTube B1 Generator</h1>
+    <p>Polski dla obcokrajowców — video compiler</p>
+  </div>
+  <div id="settings-toggle" onclick="toggleSettings()">
+    <span>⚙ Ustawienia wideo</span><span id="settings-chev">▾</span>
+  </div>
+  <div id="settings-panel">
+    <div class="srow">
+      <span class="slabel">Kanał:</span>
+      <input class="sinput" id="channel-name" type="text" value="Polski dla obcokrajowców" oninput="redraw();saveSettings()">
+    </div>
+    <div class="srow">
+      <span class="slabel">Poziom:</span>
+      <input class="sinput" id="level-label" type="text" value="POZIOM B1" oninput="redraw();saveSettings()">
+    </div>
+    <div class="divider"></div>
+    <div class="srow">
+      <span class="slabel">Tło:</span>
+      <input type="color" class="cswatch" id="c-bg"   value="#fff5d0" oninput="setColor('bg',this.value)">
+      <input class="sinput chex" id="h-bg"   type="text" value="#fff5d0" maxlength="7" oninput="setHex('bg',this)">
+      <span class="slabel" style="margin-left:4px">Tytuł:</span>
+      <input type="color" class="cswatch" id="c-pill" value="#5b8dee" oninput="setColor('pill',this.value)">
+      <input class="sinput chex" id="h-pill" type="text" value="#5b8dee" maxlength="7" oninput="setHex('pill',this)">
+    </div>
+    <div class="srow">
+      <span class="slabel">Tekst:</span>
+      <input type="color" class="cswatch" id="c-text" value="#182125" oninput="setColor('text',this.value)">
+      <input class="sinput chex" id="h-text" type="text" value="#182125" maxlength="7" oninput="setHex('text',this)">
+      <span class="slabel" style="margin-left:4px">Rozm:</span>
+      <input type="range" id="fsslider" min="16" max="48" value="28" style="flex:1;accent-color:#5b8dee" oninput="setFS(this.value)">
+      <span id="fsval" style="font-size:11px;color:#8899cc;min-width:24px;text-align:right">28</span>
+    </div>
+    <div class="srow">
+      <span class="slabel">Czcionka:</span>
+      <select class="sinput" id="font-sel" onchange="setFont(this.value)" style="font-size:12px"></select>
+    </div>
+    <div class="divider"></div>
+    <div class="srow">
+      <span class="slabel">AI klucz:</span>
+      <input class="sinput" id="tts-key" type="password" placeholder="Google AI Studio API key"
+        oninput="saveSettings()" style="font-size:11px">
+    </div>
+    <div class="srow">
+      <span class="slabel">Głos AI:</span>
+      <select class="sinput" id="tts-voice" onchange="saveSettings()" style="font-size:12px">
+        <option>Kore</option><option>Puck</option><option>Zephyr</option><option>Charon</option>
+        <option>Aoede</option><option>Leda</option><option>Orus</option><option>Fenrir</option>
+        <option>Callirrhoe</option><option>Enceladus</option>
+      </select>
+    </div>
+    <button class="btn-reset" onclick="resetSettings()" title="Przywróć ustawienia domyślne">↺ Resetuj ustawienia</button>
+  </div>
+  <div id="segments-list"></div>
+  <div id="sidebar-footer">
+    <button class="btn btn-sec" onclick="addSeg()">+ Dodaj tekst</button>
+    <button class="btn btn-sec" onclick="openImport()">📥 Importuj teksty</button>
+    <button class="btn btn-magic" onclick="magicGenerate()" title="Wygeneruj audio AI dla wszystkich tekstów i wyeksportuj folder">✨ Generuj audio + eksportuj</button>
+    <button class="btn btn-pri" onclick="renderPreview()">▶ Podgląd wideo</button>
+    <button class="btn btn-exp" id="xbtn" onclick="startExport()" disabled>⬇ Eksportuj MP4</button>
+    <div id="xhint"></div>
+    <button class="btn btn-clear" onclick="clearProject()">🗑 Wyczyść projekt</button>
+  </div>
+</div>
+
+<div id="preview-panel">
+  <div id="preview-header">
+    <h2>Podgląd</h2>
+    <div id="pnav">
+      <button onclick="navPrev()" id="np">‹</button>
+      <span id="nlbl">— / —</span>
+      <button onclick="navNext()" id="nn">›</button>
+    </div>
+  </div>
+  <div id="canvas-wrap">
+    <canvas id="cv" width="1280" height="720"></canvas>
+  </div>
+  <div id="pcontrols">
+    <button id="play-btn" onclick="togglePlay()">▶</button>
+    <div id="pbwrap" onclick="seekTo(event)"><div id="pbfill"></div></div>
+    <span id="tdisp">0:00 / 0:00</span>
+  </div>
+  <div id="chapters-panel">
+    <div id="chapters-head">
+      <span>📋 Rozdziały do opisu YouTube</span>
+      <button id="copy-ch" onclick="copyChapters()">Kopiuj</button>
+    </div>
+    <textarea id="chapters-text" readonly spellcheck="false"></textarea>
+  </div>
+</div>
+
+<div id="xoverlay">
+  <div id="xmodal">
+    <h3>Eksportowanie wideo…</h3>
+    <p id="xstatus">Przygotowywanie…</p>
+    <div id="xbarwrap"><div id="xbarfill"></div></div>
+    <div id="xpct">0%</div>
+  </div>
+</div>
+
+<div id="importov" class="modal-ov">
+  <div class="modal-box">
+    <h3>Importuj teksty</h3>
+    <p>1) Wpisz temat i skopiuj prompt do Claude. 2) Wklej odpowiedź poniżej (bloki oddzielone <code>===</code>, pierwsza linia bloku to tytuł) i kliknij Importuj. Segmenty z odznaczoną opcją „licz jako część" są zablokowane — nie zmieniają treści ani pozycji; nowe teksty wypełniają tylko pozostałe miejsca.</p>
+    <div class="imp-row">
+      <input id="imp-topic" type="text" placeholder="Temat, np. Mój wymarzony zawód">
+      <select id="imp-persp"><option value="mężczyzny">mężczyzna</option><option value="kobiety">kobieta</option></select>
+      <input id="imp-count" type="number" min="1" max="12" value="6" title="Liczba tekstów">
+      <button class="btn btn-sec" id="copy-prompt-btn" onclick="copyPrompt()">📋 Kopiuj prompt</button>
+    </div>
+    <textarea id="import-ta" spellcheck="false" placeholder="# Wakacje u dziadków na wsi
+Każdego lata jeździłem do dziadków...
+
+===
+
+# Dorastanie w bloku
+Mieszkałem na czwartym piętrze..."></textarea>
+    <div class="modal-btns">
+      <button class="btn btn-sec" onclick="closeImport()">Anuluj</button>
+      <button class="btn btn-pri" onclick="doImport()">Importuj</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ──────────────────────────────────────────────────────────────
+let segs = [];       // array of {id, title, text, audioFile, audioBuffer, audioDuration}
+let cur  = 0;        // active segment index
+let segId = 0;       // monotonic id counter (Date.now() collides when called twice in one tick)
+let audioCtx = null;
+let playing = false, playStart = 0, playOff = 0, raf = null, totalDur = 0;
+let sources = [];
+const CW = 1280, CH = 720;
+
+const D = { bg:'#fff5d0', accent:'#5b8dee', textCol:'#182125', fs:28, font:'DM Sans' };
+
+const FONTS = [
+  { label:'DM Sans',       value:'DM Sans' },
+  { label:'Lato',          value:'Lato' },
+  { label:'Montserrat',    value:'Montserrat' },
+  { label:'Open Sans',     value:'Open Sans' },
+  { label:'Nunito',        value:'Nunito' },
+  { label:'Poppins',       value:'Poppins' },
+  { label:'Raleway',       value:'Raleway' },
+  { label:'Roboto',        value:'Roboto' },
+  { label:'PT Sans',       value:'PT Sans' },
+  { label:'Source Sans 3', value:'Source Sans 3' },
+];
+
+// ── HELPERS ────────────────────────────────────────────────────────────
+const cv  = () => document.getElementById('cv');
+const ctx = () => cv().getContext('2d');
+const $   = id => document.getElementById(id);
+const fmt = s => isNaN(s)||!s ? '0:00' : Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const esc = s => (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const rgba = (h,a) => { const r=parseInt(h.slice(1,3),16),g=parseInt(h.slice(3,5),16),b=parseInt(h.slice(5,7),16); return `rgba(${r},${g},${b},${a})`; };
+const lite = (h,t) => { let r=parseInt(h.slice(1,3),16),g=parseInt(h.slice(3,5),16),b=parseInt(h.slice(5,7),16); return `rgb(${Math.round(r+(255-r)*t)},${Math.round(g+(255-g)*t)},${Math.round(b+(255-b)*t)})`; };
+// on-screen duration of a segment: custom override if set, otherwise the audio length
+const segDur = s => (s && s.durOverride>0) ? s.durOverride : (s ? (s.audioDuration||0) : 0);
+// part numbering among segments flagged "counted" (excluded segments return null → no counter)
+function partInfo(seg){
+  if(!seg || seg.counted===false) return null;
+  const list=segs.filter(s=>s.counted!==false);
+  return { n: list.indexOf(seg)+1, total: list.length };
+}
+
+// ── SETTINGS ───────────────────────────────────────────────────────────
+function setColor(k,v) {
+  if(k==='bg')   D.bg=v;
+  if(k==='pill') D.accent=v;
+  if(k==='text') D.textCol=v;
+  $('h-'+k).value = v;
+  redraw(); saveSettings();
+}
+function setHex(k,el) {
+  const v=el.value.trim();
+  if(/^#[0-9a-fA-F]{6}$/.test(v)) { $('c-'+k).value=v; setColor(k,v); }
+}
+function setFS(v) {
+  D.fs = parseInt(v,10);
+  $('fsval').textContent = v;
+  redraw(); saveSettings();
+}
+function setFont(v) {
+  D.font = v;
+  document.fonts.load('400 28px "'+v+'"').then(()=>redraw());
+  saveSettings();
+}
+function redraw() { draw(cur); }
+
+function toggleSettings() {
+  const collapsed = $('settings-panel').classList.toggle('collapsed');
+  $('settings-chev').textContent = collapsed ? '▸' : '▾';
+  try { localStorage.setItem('ytb1-settings-collapsed', collapsed?'1':'0'); } catch(e) {}
+}
+
+// ── SETTINGS PERSISTENCE ───────────────────────────────────────────────
+const DEFAULTS = { channel:'Polski dla obcokrajowców', level:'POZIOM B1', bg:'#fff5d0', accent:'#5b8dee', textCol:'#182125', fs:28, font:'DM Sans', ttsKey:'', ttsVoice:'Kore' };
+const LS_KEY = 'ytb1-settings';
+
+function saveSettings() {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify({
+      channel: $('channel-name').value,
+      level:   $('level-label').value,
+      bg: D.bg, accent: D.accent, textCol: D.textCol, fs: D.fs, font: D.font,
+      ttsKey: $('tts-key').value, ttsVoice: $('tts-voice').value
+    }));
+  } catch(e) {}
+}
+function applySettings(s) {
+  $('channel-name').value = s.channel;
+  $('level-label').value  = s.level;
+  D.bg = s.bg; D.accent = s.accent; D.textCol = s.textCol; D.fs = s.fs; D.font = s.font;
+  $('c-bg').value   = s.bg;      $('h-bg').value   = s.bg;
+  $('c-pill').value = s.accent;  $('h-pill').value = s.accent;
+  $('c-text').value = s.textCol; $('h-text').value = s.textCol;
+  $('fsslider').value = s.fs;    $('fsval').textContent = s.fs;
+  $('font-sel').value = s.font;
+  $('tts-key').value  = s.ttsKey||'';
+  $('tts-voice').value = s.ttsVoice||'Kore';
+  document.fonts.load('400 28px "'+s.font+'"').then(redraw);
+  redraw();
+}
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) applySettings({ ...DEFAULTS, ...JSON.parse(raw) });
+  } catch(e) {}
+}
+function resetSettings() {
+  // keep the API key & voice — resetting visual settings shouldn't wipe credentials
+  applySettings({ ...DEFAULTS, ttsKey: $('tts-key').value, ttsVoice: $('tts-voice').value });
+  saveSettings();
+}
+
+// ── PROJECT PERSISTENCE (IndexedDB: segments + audio blobs) ────────────
+let idb = null, saveTimer = null;
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('ytb1-db', 2);
+    r.onupgradeneeded = e => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains('meta'))  db.createObjectStore('meta');
+      if (!db.objectStoreNames.contains('audio')) db.createObjectStore('audio');
+      if (!db.objectStoreNames.contains('image')) db.createObjectStore('image');
+    };
+    r.onsuccess = e => res(e.target.result);
+    r.onerror   = () => rej(r.error);
+  });
+}
+function idbPut(store, key, val) {
+  return new Promise((res, rej) => {
+    const tx = idb.transaction(store, 'readwrite');
+    tx.objectStore(store).put(val, key);
+    tx.oncomplete = () => res();
+    tx.onerror    = () => rej(tx.error);
+  });
+}
+function idbGet(store, key) {
+  return new Promise((res, rej) => {
+    const tx = idb.transaction(store, 'readonly');
+    const rq = tx.objectStore(store).get(key);
+    rq.onsuccess = () => res(rq.result);
+    rq.onerror   = () => rej(rq.error);
+  });
+}
+function idbDel(store, key) {
+  return new Promise((res, rej) => {
+    const tx = idb.transaction(store, 'readwrite');
+    tx.objectStore(store).delete(key);
+    tx.oncomplete = () => res();
+    tx.onerror    = () => rej(tx.error);
+  });
+}
+// debounced — text edits write the lightweight meta, not the blobs
+function saveProject() {
+  if (!idb) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const meta = { segments: segs.map(s => ({ id: s.id, title: s.title, text: s.text, dur: s.durOverride||0, counted: s.counted!==false, ai: !!s.audioGenerated })) };
+    idbPut('meta', 'current', meta).catch(()=>{});
+  }, 400);
+}
+function idbClear(store) {
+  return new Promise((res, rej) => {
+    const tx = idb.transaction(store, 'readwrite');
+    tx.objectStore(store).clear();
+    tx.oncomplete = () => res();
+    tx.onerror    = () => rej(tx.error);
+  });
+}
+async function clearProject() {
+  if (!confirm('Wyczyścić cały projekt? Wszystkie teksty i pliki audio zostaną usunięte. Ustawienia (kolory, czcionka) pozostaną.')) return;
+  stopPlay();
+  clearTimeout(saveTimer);
+  if (idb) { try { await idbClear('meta'); await idbClear('audio'); await idbClear('image'); } catch(e) {} }
+  segs = []; cur = 0;
+  $('segments-list').innerHTML = '';
+  addSeg(); addSeg();
+  renderPreview();
+}
+async function loadProject() {
+  try { idb = await openDB(); } catch(e) { return false; }
+  let meta;
+  try { meta = await idbGet('meta', 'current'); } catch(e) { return false; }
+  if (!meta || !meta.segments || !meta.segments.length) return false;
+  segs = [];
+  $('segments-list').innerHTML = '';
+  // advance the counter past any stored ids so new segments never collide
+  segId = meta.segments.reduce((m,s)=> (typeof s.id==='number' && s.id>m) ? s.id : m, segId);
+  const seen = new Set();
+  for (const m of meta.segments) {
+    // self-heal legacy data: reassign duplicate/missing ids to fresh unique ones
+    let id = (m.id==null || seen.has(m.id)) ? ++segId : m.id;
+    seen.add(id);
+    const seg = { id, title: m.title||'', text: m.text||'', audioFile:null, audioBuffer:null, audioDuration:0, audioGenerated: !!m.ai, imageFile:null, imageBitmap:null, durOverride: m.dur||0, counted: m.counted!==false };
+    segs.push(seg);
+    addCard(segs.length-1);
+    const card = document.querySelector(`.seg-card[data-id="${id}"]`);
+    card.querySelector('.seg-title').value = seg.title;
+    card.querySelector('textarea').value   = seg.text;
+    if (seg.durOverride>0) card.querySelector('.seg-dur input').value = seg.durOverride;
+    card.querySelector('.seg-count input').checked = seg.counted;
+    try {
+      const blob = await idbGet('audio', m.id);   // audio was stored under the original id
+      if (blob) await decodeAud(id, blob, id !== m.id);  // re-persist only if id was healed
+    } catch(e) {}
+    try {
+      const img = await idbGet('image', m.id);
+      if (img) await decodeImg(id, img, id !== m.id);
+    } catch(e) {}
+  }
+  cur = 0;
+  saveProject();   // re-persist with healed ids
+  return true;
+}
+
+// ── DRAW ───────────────────────────────────────────────────────────────
+function draw(idx) {
+  const c = ctx();
+  const seg = segs[idx];
+  // always clear with current bg colour so color changes are visible
+  c.fillStyle = D.bg;
+  c.fillRect(0,0,CW,CH);
+  if (!seg) { placeholder(c,'Dodaj segment'); return; }
+  if (!seg.text.trim() && !seg.imageBitmap) { placeholder(c,'Wklej tekst lub dodaj obraz'); return; }
+  slide(c, seg, CW, CH);
+}
+
+function placeholder(c, msg) {
+  c.fillStyle = rgba(D.textCol, 0.25);
+  c.font = '400 36px sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(msg, CW/2, CH/2);
+}
+
+function slide(c, seg, W, H, alpha=1) {
+  // paint background (clears the frame — required for export where draw() isn't called)
+  c.fillStyle = D.bg;
+  c.fillRect(0,0,W,H);
+  if (alpha <= 0) return;          // fully faded → bg only
+  c.globalAlpha = alpha;           // everything below fades together (fade through bg)
+
+  // full-screen image segment — image fills the whole frame, no chrome
+  if (seg.imageBitmap) {
+    const img = seg.imageBitmap;
+    const ar = img.width/img.height, far = W/H;
+    let dw, dh;
+    if (ar > far) { dh = H; dw = H*ar; }   // cover: fill frame, crop overflow
+    else          { dw = W; dh = W/ar; }
+    c.drawImage(img, (W-dw)/2, (H-dh)/2, dw, dh);
+    c.globalAlpha = 1;
+    return;
+  }
+
+  // top bar
+  c.fillStyle = D.accent;
+  c.fillRect(0,0,W,5);
+
+  const PX = Math.round(W*0.06);
+  const ch = $('channel-name').value || 'Polski dla obcokrajowców';
+  const lv = $('level-label').value  || 'POZIOM B1';
+
+  // pill
+  const plabel = (seg.title||'OPIS OSOBY').toUpperCase() + '  ·  ' + lv;
+  const pfs=18, ph=38, py=Math.round(H*0.10), pr=19;
+  c.font = `500 ${pfs}px '${D.font}',sans-serif`;
+  const pw = c.measureText(plabel).width + 48;
+  const px = PX;
+  c.beginPath();
+  c.moveTo(px+pr,py); c.lineTo(px+pw-pr,py);
+  c.arcTo(px+pw,py,px+pw,py+pr,pr); c.arcTo(px+pw,py+ph,px+pw-pr,py+ph,pr);
+  c.lineTo(px+pr,py+ph);
+  c.arcTo(px,py+ph,px,py+pr,pr); c.arcTo(px,py,px+pr,py,pr);
+  c.closePath();
+  c.fillStyle=rgba(D.accent,0.18); c.fill();
+  c.strokeStyle=rgba(D.accent,0.4); c.lineWidth=1.5; c.stroke();
+  c.fillStyle=lite(D.accent,0.3);
+  c.textAlign='left'; c.textBaseline='middle';
+  c.fillText(plabel, px+24, py+ph/2);
+
+  // TEXT — autofit: shrink from D.fs until every line fits the content box, so nothing is clipped
+  const ty0 = py + ph + 40;
+  const mxW = W - PX*2;
+  const mxH = H - ty0 - 60;
+
+  const fs  = fitFontSize(c, seg.text, mxW, mxH, D.fs);
+  const lh  = Math.round(fs * 1.72);
+  c.font = `400 ${fs}px '${D.font}',sans-serif`;
+  c.fillStyle   = D.textCol;
+  c.textAlign   = 'left';
+  c.textBaseline = 'top';
+
+  const lines = wrap(c, seg.text, mxW);
+  c.save();
+  c.beginPath(); c.rect(PX, ty0, mxW, mxH); c.clip();
+  for (let i=0; i<lines.length; i++)
+    c.fillText(lines[i], PX, ty0 + i*lh);
+  c.restore();
+
+  // bottom bar
+  const by = H-54;
+  c.strokeStyle=rgba(D.textCol,0.15); c.lineWidth=1;
+  c.beginPath(); c.moveTo(PX,by); c.lineTo(W-PX,by); c.stroke();
+  c.font=`400 ${Math.round(H*0.018)}px '${D.font}',sans-serif`;
+  c.fillStyle=rgba(D.textCol,0.4); c.textAlign='left'; c.textBaseline='middle';
+  c.fillText(ch.toUpperCase(), PX, by+27);
+  const pi=partInfo(seg);
+  if(pi){ c.fillStyle=rgba(D.accent,0.6); c.textAlign='right'; c.fillText(pi.n+' / '+pi.total, W-PX, by+27); }
+
+  c.globalAlpha = 1;               // reset so later draws aren't affected
+}
+
+function wrap(c, text, maxW) {
+  const out=[];
+  for (const para of text.split('\n')) {
+    if (!para.trim()) continue;   // drop empty lines between paragraphs (no vertical gaps)
+    let line='';
+    for (const word of para.split(' ')) {
+      const t = line ? line+' '+word : word;
+      if (c.measureText(t).width>maxW && line) { out.push(line); line=word; }
+      else line=t;
+    }
+    if (line) out.push(line);
+  }
+  return out;
+}
+
+// Largest font size ≤ maxFs at which all wrapped lines fit the content box (min 12px).
+function fitFontSize(c, text, mxW, mxH, maxFs) {
+  for (let fs=maxFs; fs>12; fs--) {
+    c.font = `400 ${fs}px '${D.font}',sans-serif`;
+    const lh = Math.round(fs*1.72);
+    if (wrap(c, text, mxW).length * lh <= mxH) return fs;
+  }
+  return 12;
+}
+
+// ── TRANSITIONS (fade through background) ────────────────────────────────
+const FADE = 0.7;   // seconds for fade-out and fade-in at each segment boundary
+// Given a global time t, return which segment is showing and its content opacity.
+function frameAt(t) {
+  let acc=0, si=segs.length-1, segStart=0;
+  for (let i=0;i<segs.length;i++) {
+    const d=segDur(segs[i]);
+    if (t < acc+d) { si=i; segStart=acc; break; }
+    acc+=d;
+  }
+  const d  = segDur(segs[si]);
+  const lt = t - segStart;
+  const F  = Math.min(FADE, d*0.4);   // shrink fade for very short segments so in/out don't overlap
+  let a = 1;
+  if (F>0) {
+    if (lt < F)       a = lt / F;            // fade in
+    else if (lt > d-F) a = (d - lt) / F;     // fade out
+  }
+  return { si, alpha: Math.max(0, Math.min(1, a)) };
+}
+// Draw the frame for global time t (used by playback + export).
+function drawAt(c, t) {
+  const { si, alpha } = frameAt(t);
+  const seg = segs[si];
+  if (!seg || (!seg.text.trim() && !seg.imageBitmap)) {
+    c.fillStyle = D.bg; c.fillRect(0,0,CW,CH);
+    placeholder(c, seg ? 'Wklej tekst lub dodaj obraz' : 'Dodaj segment');
+    return;
+  }
+  slide(c, seg, CW, CH, alpha);
+}
+
+// ── SEGMENTS ───────────────────────────────────────────────────────────
+function addSeg() {
+  const id = ++segId;
+  segs.push({id, title:'', text:'', audioFile:null, audioBuffer:null, audioDuration:0, audioGenerated:false, imageFile:null, imageBitmap:null, durOverride:0, counted:true});
+  addCard(segs.length-1);
+  setActive(segs.length-1);
+  saveProject(); refreshChapters();
+}
+
+// Build one card and append — never rebuild the whole list
+function addCard(idx) {
+  const seg = segs[idx];
+  const list = $('segments-list');
+  const card = document.createElement('div');
+  card.className = 'seg-card' + (idx===cur?' active':'');
+  card.dataset.id = seg.id;
+  card.innerHTML = `
+    <div class="seg-head" onclick="setActiveById(${seg.id})">
+      <div class="seg-drag" draggable="true" title="Przeciągnij, aby zmienić kolejność"
+        ondragstart="dragStart(event,${seg.id})" ondragend="dragEnd()"
+        onclick="event.stopPropagation()">⠿</div>
+      <div class="seg-num">${idx+1}</div>
+      <input class="seg-title" type="text" placeholder="Tytuł…"
+        onclick="event.stopPropagation()"
+        oninput="onTitle(${seg.id},this.value)">
+      <button class="seg-mv" title="W górę" onclick="event.stopPropagation();moveUp(${seg.id})">▲</button>
+      <button class="seg-mv" title="W dół" onclick="event.stopPropagation();moveDown(${seg.id})">▼</button>
+      <button class="seg-del" onclick="event.stopPropagation();delSeg(${seg.id})">×</button>
+    </div>
+    <div class="seg-body">
+      <textarea placeholder="Wklej tekst monologu B1…"
+        oninput="onText(${seg.id},this.value)"></textarea>
+      <div class="adz" id="adz-${seg.id}"
+        ondragover="onAdzOver(event,this)"
+        ondragleave="this.classList.remove('over')"
+        ondrop="onDrop(event,${seg.id})">
+        <input type="file" accept="audio/*" onchange="onAudio(event,${seg.id})">
+        <div class="dlabel" id="albl-${seg.id}">🎵 Przeciągnij MP3 lub <span>wybierz plik</span></div>
+      </div>
+      <button class="gen-btn" id="gen-${seg.id}" onclick="generateTTS(${seg.id})">🔊 Generuj audio z tekstu (AI)</button>
+      <div class="adz" id="imgadz-${seg.id}"
+        ondragover="onAdzOver(event,this)"
+        ondragleave="this.classList.remove('over')"
+        ondrop="onImgDrop(event,${seg.id})">
+        <input type="file" accept="image/*" onchange="onImage(event,${seg.id})">
+        <div class="dlabel" id="imglbl-${seg.id}">🖼️ Obraz zamiast tekstu <span>(opcjonalnie)</span></div>
+      </div>
+      <div class="seg-dur">
+        <span>⏱ Czas (s):</span>
+        <input type="number" min="0" step="0.5" placeholder="auto (długość audio)"
+          title="Zostaw puste, aby użyć długości audio"
+          oninput="onDur(${seg.id},this.value)">
+      </div>
+      <label class="seg-count" title="Czy liczyć ten segment jako część (numeracja i rozdziały)">
+        <input type="checkbox" checked onchange="onCount(${seg.id},this.checked)">
+        <span>Licz jako część (numeracja i rozdziały)</span>
+      </label>
+    </div>`;
+  list.appendChild(card);
+  // card-level reorder drop target (file dropzone keeps its own handlers inside)
+  card.addEventListener('dragover',  e=>cardDragOver(e, seg.id));
+  card.addEventListener('drop',      e=>cardDrop(e, seg.id));
+  card.addEventListener('dragleave', e=>cardDragLeave(e, card));
+}
+
+// Update text in state without touching DOM
+function onTitle(id,v) { const s=getSeg(id); if(s){s.title=v; if(segs.indexOf(s)===cur) redraw(); saveProject(); refreshChapters();} }
+function onText(id,v)  { const s=getSeg(id); if(s){s.text=v;  if(segs.indexOf(s)===cur) redraw(); saveProject();} }
+function onDur(id,v)   {
+  const s=getSeg(id); if(!s) return;
+  const n=parseFloat(v);
+  s.durOverride = (isFinite(n)&&n>0) ? n : 0;       // empty / 0 → auto (use audio length)
+  totalDur = segs.reduce((a,x)=>a+segDur(x),0);
+  $('tdisp').textContent = fmt(playOff||0)+' / '+fmt(totalDur);
+  saveProject(); refreshChapters(); checkExport();
+}
+function onCount(id,checked) {
+  const s=getSeg(id); if(!s) return;
+  s.counted = checked;
+  redraw();                 // footer "N / M" recomputes for the visible segment
+  saveProject(); refreshChapters();
+}
+
+function getSeg(id) { return segs.find(s=>s.id===id); }
+
+function setActiveById(id) { const i=segs.findIndex(s=>s.id===id); if(i>=0) setActive(i); }
+
+// ── REORDER (drag & drop) ────────────────────────────────────────────────
+let dragSegId = null;
+function dragStart(e, id) {
+  dragSegId = id;
+  e.dataTransfer.effectAllowed = 'move';
+  try { e.dataTransfer.setData('text/plain', String(id)); } catch(_){}
+  const card = document.querySelector(`.seg-card[data-id="${id}"]`);
+  if (card) card.classList.add('dragging');
+}
+function dragEnd() {
+  if (dragSegId!=null) {
+    const card = document.querySelector(`.seg-card[data-id="${dragSegId}"]`);
+    if (card) card.classList.remove('dragging');
+  }
+  dragSegId = null; clearDropMarks();
+}
+function clearDropMarks() {
+  document.querySelectorAll('.seg-card').forEach(c=>c.classList.remove('drop-before','drop-after'));
+}
+function dropAfter(e, card) {           // is the cursor in the lower half of the card?
+  const r = card.getBoundingClientRect();
+  return (e.clientY - r.top) > r.height/2;
+}
+function cardDragOver(e, overId) {
+  if (dragSegId==null || overId===dragSegId) return;
+  e.preventDefault();
+  const card = e.currentTarget;
+  clearDropMarks();
+  card.classList.add(dropAfter(e,card) ? 'drop-after' : 'drop-before');
+}
+function cardDragLeave(e, card) { card.classList.remove('drop-before','drop-after'); }
+function cardDrop(e, overId) {
+  if (dragSegId==null) return;
+  e.preventDefault();
+  if (overId!==dragSegId) moveSeg(dragSegId, overId, dropAfter(e, e.currentTarget));
+  clearDropMarks();
+}
+// Suppress the file-dropzone highlight while a card reorder is in progress.
+function onAdzOver(e, el) { if (dragSegId!=null) return; e.preventDefault(); el.classList.add('over'); }
+
+function moveSeg(fromId, toId, after) {
+  const list = $('segments-list');
+  const fromEl = document.querySelector(`.seg-card[data-id="${fromId}"]`);
+  const toEl   = document.querySelector(`.seg-card[data-id="${toId}"]`);
+  if (!fromEl || !toEl || fromId===toId) return;
+  list.insertBefore(fromEl, after ? toEl.nextSibling : toEl);
+  // re-derive the segs order from the DOM, then renumber
+  const order = [...list.querySelectorAll('.seg-card')].map(c=>Number(c.dataset.id));
+  segs.sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+  reindexCards();
+  cur = segs.findIndex(s=>s.id===fromId);
+  updateActive(); draw(cur); updateNav(); saveProject(); refreshChapters();
+}
+function reindexCards() {
+  document.querySelectorAll('.seg-card .seg-num').forEach((n,i)=>{ n.textContent=i+1; });
+}
+function moveUp(id){
+  const i=segs.findIndex(s=>s.id===id);
+  if(i>0) moveSeg(id, segs[i-1].id, false);   // place before previous
+}
+function moveDown(id){
+  const i=segs.findIndex(s=>s.id===id);
+  if(i>=0 && i<segs.length-1) moveSeg(id, segs[i+1].id, true);   // place after next
+}
+
+// ── BULK IMPORT ──────────────────────────────────────────────────────────
+function openImport(){ $('importov').classList.add('on'); $('import-ta').focus(); }
+function closeImport(){ $('importov').classList.remove('on'); }
+function buildPrompt(){
+  const topic=($('imp-topic').value||'(temat)').trim();
+  const persp=$('imp-persp').value||'mężczyzny';
+  const n=Math.max(1,parseInt($('imp-count').value,10)||6);
+  return `Napisz ${n} monologów na temat „${topic}" z perspektywy ${persp}, do filmu przygotowującego do egzaminu z języka polskiego na poziomie B1.
+
+Wymagania dla każdego tekstu:
+- Pierwsza osoba, naturalny, mówiony język polski na poziomie B1 (bez konstrukcji C1, bez zbyt prostych zdań A2).
+- Około 220–260 słów.
+- Każdy monolog o INNYM ujęciu tematu i innym charakterze osoby mówiącej; nie powtarzaj imion, zawodów ani cech osobowości między tekstami.
+- Struktura: wprowadzenie → rozwinięcie → szczegóły → co mnie do tego ciągnie → krótkie podsumowanie.
+- 3–5 z ${n} tekstów NIE może zaczynać się od „Chciałbym wam opowiedzieć…". Zaczynaj różnie i naturalnie.
+- Sama proza w akapitach. BEZ pogrubień, BEZ list, BEZ sekcji słownictwa, BEZ tłumaczeń na angielski, BEZ żadnych komentarzy.
+
+Format wyjścia — zwróć WYŁĄCZNIE teksty w dokładnie takim formacie (nic więcej, żadnego wstępu ani wyjaśnień):
+
+Krótki tytuł (3–5 słów)
+Treść monologu...
+
+===
+
+Krótki tytuł (3–5 słów)
+Treść monologu...
+
+WAŻNE: pierwsza linia każdego bloku to sam tytuł — zwykły tekst, BEZ znaku # i BEZ pogrubienia (nie używaj formatowania Markdown). Oddzielaj teksty linią zawierającą tylko ===.`;
+}
+function copyPrompt(){
+  const txt=buildPrompt(), btn=$('copy-prompt-btn');
+  const done=()=>{ if(!btn) return; const o=btn.textContent; btn.textContent='Skopiowano ✓'; setTimeout(()=>btn.textContent=o,1500); };
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done).catch(()=>{ $('import-ta').value=txt; done(); });
+  }else{ $('import-ta').value=txt; done(); }
+}
+function parseImport(raw){
+  return raw.split(/^\s*={3,}\s*$/m).map(b=>b.trim()).filter(Boolean).map(b=>{
+    const lines=b.split('\n');
+    // first non-empty line is the title; strip any stray markdown (#, **)
+    const title=(lines.shift()||'').replace(/^#+\s*/,'').replace(/\*\*/g,'').replace(/^\*|\*$/g,'').trim();
+    return { title, text: lines.join('\n').replace(/\n[ \t]*\n+/g,'\n').trim() };
+  }).filter(x=>x.text);
+}
+async function doImport(){
+  const blocks=parseImport($('import-ta').value);
+  if(!blocks.length){ alert('Nie znaleziono tekstów. Oddziel segmenty linią === .'); return; }
+  // LOCKED segments = "licz jako część" unchecked → keep content AND original position index.
+  const lockedByIdx = new Map();
+  segs.forEach((s,i)=>{ if(s.counted===false) lockedByIdx.set(i, s); });
+  const dropped = segs.filter(s=>s.counted!==false);   // counted segments are the ones replaced
+  const droppedWithText = dropped.filter(s=>(s.text||'').trim()).length;
+  if(droppedWithText && !confirm(`Zastąpić ${droppedWithText} segmentów nowymi tekstami? Segmenty z odznaczoną opcją „licz jako część" pozostaną bez zmian i na swoich pozycjach.`)) return;
+
+  // remove only the replaced segments' stored media — never the whole stores, never the locked ones
+  dropped.forEach(s=>{ idbDel('audio', s.id).catch(()=>{}); idbDel('image', s.id).catch(()=>{}); });
+
+  const imported = blocks.map(b=>({ id:++segId, title:b.title, text:b.text, audioFile:null, audioBuffer:null, audioDuration:0, audioGenerated:false, imageFile:null, imageBitmap:null, durOverride:0, counted:true }));
+
+  // Rebuild: a locked segment keeps its original index; imported texts fill every other slot in order.
+  const q=imported.slice(), result=[];
+  const maxLocked = lockedByIdx.size ? Math.max(...lockedByIdx.keys()) : -1;
+  for(let p=0; (q.length || p<=maxLocked) && p<5000; p++){
+    if(lockedByIdx.has(p)) result.push(lockedByIdx.get(p));
+    else if(q.length) result.push(q.shift());
+    // else: empty slot (no locked here, no texts left) → collapse it
+  }
+  result.push(...q);   // safety: any leftover imported texts
+
+  segs = result; cur = 0; $('segments-list').innerHTML='';
+  segs.forEach((s,i)=>{
+    addCard(i);
+    const card=document.querySelector(`.seg-card[data-id="${s.id}"]`);
+    card.querySelector('.seg-title').value = s.title||'';
+    card.querySelector('textarea').value   = s.text||'';
+    if(s.durOverride>0) card.querySelector('.seg-dur input').value = s.durOverride;
+    card.querySelector('.seg-count input').checked = s.counted!==false;
+    if(s.imageBitmap){   // restore kept image card's loaded UI
+      $('imglbl-'+s.id).innerHTML=`<div class="aloaded"><div class="aicon">🖼</div><span>${esc((s.imageFile&&s.imageFile.name)||'obraz')} · ${s.imageBitmap.width}×${s.imageBitmap.height}</span><button class="aclear" onclick="clearImg(${s.id});event.stopPropagation()">×</button></div>`;
+      $('imgadz-'+s.id).classList.add('loaded');
+    }
+    if(s.audioBuffer){   // restore kept segment's audio UI
+      $('albl-'+s.id).innerHTML=`<div class="aloaded"><div class="aicon">♪</div><span>${esc((s.audioFile&&s.audioFile.name)||'audio')} · ${fmt(s.audioDuration)}</span><button class="aclear" onclick="clearAud(${s.id});event.stopPropagation()">×</button></div>`;
+      $('adz-'+s.id).classList.add('loaded');
+    }
+  });
+  setActive(0); renderPreview(); saveProject();
+  closeImport();
+}
+
+function delSeg(id) {
+  const idx = segs.findIndex(s=>s.id===id);
+  if (idx===-1) return;
+  segs.splice(idx,1);
+  idbDel('audio', id).catch(()=>{});
+  idbDel('image', id).catch(()=>{});
+  saveProject();
+  const card = document.querySelector(`.seg-card[data-id="${id}"]`);
+  if (card) card.remove();
+  // renumber remaining cards
+  document.querySelectorAll('.seg-card').forEach((c,i)=>{ c.querySelector('.seg-num').textContent=i+1; });
+  if (cur>=segs.length) cur=Math.max(0,segs.length-1);
+  updateActive(); draw(cur); updateNav(); checkExport(); refreshChapters();
+}
+
+function setActive(idx) {
+  cur = idx;
+  updateActive();
+  draw(cur);
+  updateNav();
+}
+
+function updateActive() {
+  document.querySelectorAll('.seg-card').forEach((c,i)=>c.classList.toggle('active',i===cur));
+  document.querySelectorAll('.seg-card .seg-num').forEach((n,i)=>{
+    n.closest('.seg-card').querySelectorAll('.seg-num').forEach(x=>{ if(i===cur){} });
+  });
+}
+
+// ── AUDIO ──────────────────────────────────────────────────────────────
+async function onAudio(evt,id) { const f=evt.target.files[0]; if(f){ await decodeAud(id,f); markAudioSource(id,false); } }
+async function onDrop(evt,id) {
+  evt.preventDefault();
+  $('adz-'+id).classList.remove('over');
+  const f=evt.dataTransfer.files[0];
+  if(f&&f.type.startsWith('audio/')){ await decodeAud(id,f); markAudioSource(id,false); }
+}
+function markAudioSource(id, generated){ const s=getSeg(id); if(s){ s.audioGenerated=generated; saveProject(); } }
+async function decodeAud(id,file,persist=true) {
+  if(!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  const buf=await audioCtx.decodeAudioData(await file.arrayBuffer());
+  const s=getSeg(id);
+  if(!s) return;
+  s.audioFile=file; s.audioBuffer=buf; s.audioDuration=buf.duration;
+  const nm = file.name || 'audio';
+  $('albl-'+id).innerHTML=`<div class="aloaded"><div class="aicon">♪</div><span>${esc(nm)} · ${fmt(buf.duration)}</span><button class="aclear" onclick="clearAud(${id});event.stopPropagation()">×</button></div>`;
+  $('adz-'+id).classList.add('loaded');
+  if(persist){ idbPut('audio',id,file).catch(()=>{}); }
+  checkExport(); refreshChapters();
+}
+function clearAud(id) {
+  const s=getSeg(id); s.audioFile=null; s.audioBuffer=null; s.audioDuration=0; s.audioGenerated=false;
+  $('albl-'+id).innerHTML=`🎵 Przeciągnij MP3 lub <span>wybierz plik</span>`;
+  $('adz-'+id).classList.remove('loaded');
+  idbDel('audio', id).catch(()=>{});
+  checkExport(); refreshChapters();
+}
+
+// ── IMAGE (optional, replaces text on screen) ────────────────────────────
+async function onImage(evt,id){ const f=evt.target.files[0]; if(f) await decodeImg(id,f); }
+async function onImgDrop(evt,id){
+  evt.preventDefault();
+  $('imgadz-'+id).classList.remove('over');
+  if(dragSegId!=null) return;                      // ignore card-reorder drags
+  const f=evt.dataTransfer.files[0];
+  if(f&&f.type.startsWith('image/')) await decodeImg(id,f);
+}
+async function decodeImg(id,file,persist=true){
+  const bmp=await createImageBitmap(file);
+  const s=getSeg(id); if(!s) return;
+  s.imageFile=file; s.imageBitmap=bmp;
+  $('imglbl-'+id).innerHTML=`<div class="aloaded"><div class="aicon">🖼</div><span>${esc(file.name||'obraz')} · ${bmp.width}×${bmp.height}</span><button class="aclear" onclick="clearImg(${id});event.stopPropagation()">×</button></div>`;
+  $('imgadz-'+id).classList.add('loaded');
+  if(persist){ idbPut('image',id,file).catch(()=>{}); }
+  if(segs.indexOf(s)===cur) redraw();
+  checkExport();
+}
+function clearImg(id){
+  const s=getSeg(id); if(s){ s.imageFile=null; s.imageBitmap=null; }
+  $('imglbl-'+id).innerHTML=`🖼️ Obraz zamiast tekstu <span>(opcjonalnie)</span>`;
+  $('imgadz-'+id).classList.remove('loaded');
+  idbDel('image',id).catch(()=>{});
+  if(s&&segs.indexOf(s)===cur) redraw();
+  checkExport();
+}
+
+// ── TEXT-TO-SPEECH (Google AI Studio / Gemini) ───────────────────────────
+function b64ToBytes(b64){
+  const bin=atob(b64), bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  return bytes;
+}
+// Gemini TTS returns raw 16-bit signed PCM; wrap it in a minimal WAV container
+function pcmToWav(pcm, sampleRate, channels){
+  const blockAlign=channels*2, byteRate=sampleRate*blockAlign;
+  const buf=new ArrayBuffer(44+pcm.length), dv=new DataView(buf);
+  let o=0;
+  const str=s=>{ for(let i=0;i<s.length;i++) dv.setUint8(o++,s.charCodeAt(i)); };
+  const u32=v=>{ dv.setUint32(o,v,true); o+=4; };
+  const u16=v=>{ dv.setUint16(o,v,true); o+=2; };
+  str('RIFF'); u32(36+pcm.length); str('WAVE');
+  str('fmt '); u32(16); u16(1); u16(channels); u32(sampleRate); u32(byteRate); u16(blockAlign); u16(16);
+  str('data'); u32(pcm.length);
+  new Uint8Array(buf,44).set(pcm);
+  return new Blob([buf],{type:'audio/wav'});
+}
+// Core call — throws on any failure (used by both the per-segment button and the magic runner).
+async function ttsForSegment(id){
+  const s=getSeg(id); if(!s) throw new Error('Brak segmentu');
+  const text=(s.text||'').trim();
+  if(!text) throw new Error('pusty tekst');
+  const key=$('tts-key').value.trim();
+  if(!key) throw new Error('brak klucza API (pole „AI klucz” w ustawieniach)');
+  const voice=$('tts-voice').value||'Kore';
+  const url='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key='+encodeURIComponent(key);
+  const body={
+    contents:[{parts:[{text}]}],
+    generationConfig:{ responseModalities:['AUDIO'], speechConfig:{ voiceConfig:{ prebuiltVoiceConfig:{ voiceName:voice } } } }
+  };
+  const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!res.ok) throw new Error('API '+res.status+': '+(await res.text()).slice(0,300));
+  const data=await res.json();
+  const part=(data.candidates&&data.candidates[0]&&data.candidates[0].content&&data.candidates[0].content.parts||[]).find(p=>p.inlineData&&p.inlineData.data);
+  if(!part) throw new Error('brak danych audio w odpowiedzi');
+  const mime=part.inlineData.mimeType||'audio/L16;rate=24000';
+  const rate=parseInt((mime.match(/rate=(\d+)/)||[])[1]||'24000',10);
+  const wav=pcmToWav(b64ToBytes(part.inlineData.data), rate, 1);
+  await decodeAud(id, new File([wav], 'tts-'+voice+'.wav', {type:'audio/wav'}));
+  markAudioSource(id, true);
+}
+// Per-segment button: handles UI state and shows errors as an alert.
+async function generateTTS(id){
+  const btn=$('gen-'+id), orig=btn?btn.textContent:'';
+  if(btn){ btn.disabled=true; btn.textContent='⏳ Generowanie…'; }
+  try{ await ttsForSegment(id); }
+  catch(err){ alert('Błąd generowania audio: '+(err.message||err)); }
+  finally{ if(btn){ btn.disabled=false; btn.textContent=orig||'🔊 Generuj audio z tekstu (AI)'; } }
+}
+function checkExport() {
+  // each segment needs content (text or image) and a duration source (audio or manual seconds)
+  const problems=[];
+  if(segs.length===0) problems.push('Brak segmentów');
+  segs.forEach((s,i)=>{
+    const miss=[];
+    if(!(s.text.trim()||s.imageBitmap)) miss.push('tekst lub obraz');
+    if(!(s.audioBuffer||s.durOverride>0)) miss.push('audio lub czas (s)');
+    if(miss.length) problems.push(`Segment ${i+1}: brakuje ${miss.join(' + ')}`);
+  });
+  const btn=$('xbtn');
+  btn.disabled = problems.length>0;
+  btn.title = problems.length ? ('Nie można eksportować:\n'+problems.join('\n')) : 'Eksportuj wideo';
+  const hint=$('xhint');
+  if(hint) hint.textContent = problems.length ? ('⚠ '+problems.join('\n')) : '';
+}
+
+// ── PLAYBACK ───────────────────────────────────────────────────────────
+function renderPreview() {
+  stopPlay();
+  totalDur = segs.reduce((a,s)=>a+segDur(s),0);
+  $('tdisp').textContent='0:00 / '+fmt(totalDur);
+  draw(cur); updateNav(); refreshChapters(); checkExport();
+}
+function togglePlay() {
+  if(!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  if(playing){stopPlay();return;}
+  if(!segs.some(s=>s.audioBuffer)) return;
+  playing=true; $('play-btn').textContent='⏸';
+  playStart=audioCtx.currentTime-playOff;
+  playSeq(playOff); raf=requestAnimationFrame(tick);
+}
+function playSeq(from) {
+  sources.forEach(s=>{try{s.stop();}catch(e){}});sources=[];
+  let off=0;
+  segs.forEach((seg)=>{
+    const d=segDur(seg);
+    if(!seg.audioBuffer){off+=d;return;}
+    if(off+d<=from){off+=d;return;}
+    const offIn=Math.max(0,from-off);                       // start position within the buffer
+    const playLen=Math.min(seg.audioBuffer.duration-offIn, d-offIn);  // clamp audio to its slot
+    if(playLen>0){
+      const src=audioCtx.createBufferSource();
+      src.buffer=seg.audioBuffer; src.connect(audioCtx.destination);
+      src.start(audioCtx.currentTime+Math.max(0,off-from), offIn, playLen);
+      sources.push(src);
+    }
+    off+=d;
+  });
+}
+function stopPlay() {
+  playing=false; $('play-btn').textContent='▶';
+  sources.forEach(s=>{try{s.stop();}catch(e){}}); sources=[];
+  if(raf){cancelAnimationFrame(raf);raf=null;}
+  draw(cur);                         // restore full (non-faded) current frame
+}
+function tick() {
+  if(!playing) return;
+  const el=audioCtx.currentTime-playStart; playOff=el;
+  if(el>=totalDur){                  // reached the end (handles silent padding past audio)
+    stopPlay(); playOff=0;
+    $('pbfill').style.width='0%'; $('tdisp').textContent=fmt(0)+' / '+fmt(totalDur);
+    return;
+  }
+  const pct=totalDur>0?Math.min(100,el/totalDur*100):0;
+  $('pbfill').style.width=pct+'%';
+  $('tdisp').textContent=fmt(el)+' / '+fmt(totalDur);
+  const {si}=frameAt(el);
+  if(cur!==si){cur=si;updateActive();updateNav();}
+  drawAt(ctx(), el);                 // redraw each frame so fades animate
+  raf=requestAnimationFrame(tick);
+}
+function seekTo(evt) {
+  const r=evt.currentTarget.getBoundingClientRect();
+  playOff=((evt.clientX-r.left)/r.width)*totalDur;
+  $('pbfill').style.width=(playOff/totalDur*100)+'%';
+  $('tdisp').textContent=fmt(playOff)+' / '+fmt(totalDur);
+  if(playing){playStart=audioCtx.currentTime-playOff;playSeq(playOff);}
+}
+
+// ── NAV ────────────────────────────────────────────────────────────────
+function navPrev(){if(cur>0)setActive(cur-1);}
+function navNext(){if(cur<segs.length-1)setActive(cur+1);}
+function updateNav(){
+  $('nlbl').textContent=segs.length?(cur+1)+' / '+segs.length:'— / —';
+  $('np').disabled=cur===0; $('nn').disabled=cur>=segs.length-1;
+}
+
+// ── CHAPTERS (YouTube description timestamps) ────────────────────────────
+// YouTube needs the first timecode to be 0:00; uses M:SS or H:MM:SS.
+function fmtTC(s){
+  s=Math.max(0,Math.floor(s));
+  const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=String(s%60).padStart(2,'0');
+  return h>0 ? h+':'+String(m).padStart(2,'0')+':'+sec : m+':'+sec;
+}
+function buildChapters(){
+  let acc=0, n=0; const lines=[];
+  segs.forEach((s)=>{
+    if(s.counted!==false){
+      n++;
+      const title=(s.title&&s.title.trim())||('Część '+n);
+      lines.push(fmtTC(acc)+' '+title);
+    }
+    acc+=segDur(s);   // excluded segments still occupy time, so later timecodes stay correct
+  });
+  return lines.join('\n');
+}
+function refreshChapters(){
+  const ta=$('chapters-text'); if(ta) ta.value=buildChapters();
+}
+function copyChapters(){
+  const txt=buildChapters(), btn=$('copy-ch');
+  const done=()=>{ const o=btn.textContent; btn.textContent='Skopiowano ✓'; setTimeout(()=>btn.textContent=o,1500); };
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done).catch(()=>{ $('chapters-text').select(); document.execCommand('copy'); done(); });
+  }else{ $('chapters-text').select(); document.execCommand('copy'); done(); }
+}
+
+// ── EXPORT ─────────────────────────────────────────────────────────────
+// Design coords are 1280×720; we render the export supersampled to 1080p
+// (same layout, more pixels → crisp text) with H.264 High profile.
+const EXPORT_FPS = 30;
+const EXPORT_W = 1920, EXPORT_H = 1080, EXPORT_BITRATE = 12_000_000;
+function vConfig(){ return {codec:'avc1.640028',width:EXPORT_W,height:EXPORT_H,bitrate:EXPORT_BITRATE,framerate:EXPORT_FPS,latencyMode:'quality'}; }
+
+function segIndexAt(t){
+  let acc=0;
+  for(let i=0;i<segs.length;i++){ acc+=segDur(segs[i]); if(t<acc) return i; }
+  return segs.length-1;
+}
+function buildMergedAudio(){
+  const sr=audioCtx.sampleRate;
+  const tot=Math.max(1,Math.ceil(totalDur*sr));
+  const merged=audioCtx.createBuffer(2,tot,sr);
+  let off=0;
+  segs.forEach(s=>{
+    const d=segDur(s);
+    if(s.audioBuffer){
+      const start=Math.round(off*sr);
+      const slotSamples=Math.round(d*sr);
+      const nch=s.audioBuffer.numberOfChannels;
+      const copyLen=Math.min(s.audioBuffer.length, slotSamples, tot-start);   // clamp audio to its slot
+      if(copyLen>0)
+        for(let ch=0;ch<2;ch++)
+          merged.getChannelData(ch).set(s.audioBuffer.getChannelData(nch===1?0:Math.min(ch,nch-1)).subarray(0,copyLen),start);
+    }
+    off+=d;
+  });
+  return merged;
+}
+function downloadBlob(blob,name){
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=name;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(url); document.body.removeChild(a); },2000);
+}
+
+async function pickDir(){
+  if(!window.showDirectoryPicker) return null;
+  try{ return await window.showDirectoryPicker({mode:'readwrite'}); }
+  catch(e){ if(e&&e.name==='AbortError') return 'cancel'; return null; }   // 'cancel' → abort, null → fallback downloads
+}
+async function produceVideo(){
+  totalDur=segs.reduce((a,s)=>a+segDur(s),0);
+  if(await webCodecsOK()){
+    try{ return await exportWebCodecs(); }
+    catch(e){ console.warn('WebCodecs export failed, falling back:',e); xp(8,'Przełączam na tryb czasu rzeczywistego…'); return await exportRealtime(); }
+  }
+  return await exportRealtime();
+}
+async function deliver(dir,out){
+  if(dir){ await writeProjectFolder(dir,out); xp(100,'Zapisano do folderu ✓'); }
+  else   { downloadAllFallback(out);          xp(100,'Pobrano pliki ✓'); }
+}
+async function startExport(){
+  if(!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  stopPlay();
+  const dir=await pickDir(); if(dir==='cancel') return;
+  $('xoverlay').classList.add('on'); xp(0,'Przygotowywanie…');
+  try{
+    const out=await produceVideo();
+    await deliver(dir,out);
+    setTimeout(()=>$('xoverlay').classList.remove('on'),1800);
+  }catch(err){ xp(0,'Błąd: '+(err&&err.message||err)); setTimeout(()=>$('xoverlay').classList.remove('on'),3500); }
+}
+
+// ✨ One click: generate AI audio for every text segment (10s apart), then render + export the folder.
+async function magicGenerate(){
+  if(!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  stopPlay();
+  if(!segs.some(s=>(s.text||'').trim())){ alert('Brak segmentów z tekstem. Najpierw zaimportuj lub wpisz teksty.'); return; }
+  const targets=segs.filter(s=>(s.text||'').trim() && !s.audioBuffer);   // text segments still missing audio
+  if(targets.length && !$('tts-key').value.trim()){ alert('Wpisz klucz API Google AI Studio w ustawieniach.'); return; }
+  const dir=await pickDir(); if(dir==='cancel') return;
+  $('xoverlay').classList.add('on'); xp(0,'Generowanie audio…');
+  try{
+    for(let i=0;i<targets.length;i++){
+      const t=targets[i], b=$('gen-'+t.id), label=t.title||('segment '+(segs.indexOf(t)+1));
+      if(b){ b.disabled=true; b.textContent='⏳ Generowanie…'; }
+      xp(5+Math.round(i/Math.max(1,targets.length)*55), `Audio ${i+1}/${targets.length}: ${label}…`);
+      try{ await ttsForSegment(t.id); }
+      catch(err){ if(b){ b.disabled=false; b.textContent='🔊 Generuj audio z tekstu (AI)'; } throw new Error(`„${label}" — ${err.message||err}`); }
+      if(b){ b.disabled=false; b.textContent='🔊 Generuj audio z tekstu (AI)'; }
+      if(i<targets.length-1){ xp(5+Math.round((i+1)/targets.length*55),'Pauza 10 s (limity API)…'); await new Promise(r=>setTimeout(r,10000)); }
+    }
+    const bad=segs.filter(s=>!((s.text.trim()||s.imageBitmap) && (s.audioBuffer||s.durOverride>0)));
+    if(bad.length) throw new Error('Niektóre segmenty są niekompletne (brak treści lub audio/czasu).');
+    xp(62,'Renderowanie wideo…');
+    const out=await produceVideo();
+    await deliver(dir,out);
+    setTimeout(()=>$('xoverlay').classList.remove('on'),2000);
+  }catch(err){ xp(0,'Błąd: '+(err&&err.message||err)); setTimeout(()=>$('xoverlay').classList.remove('on'),4500); }
+}
+
+// Write video + generated audio + chapters + per-segment texts into the chosen folder.
+async function writeProjectFolder(dir, out){
+  xp(94,'Zapis plików…');
+  await writeFile(dir, 'wideo.'+out.ext, out.blob);
+  await writeFile(dir, 'rozdzialy.txt', buildChapters());
+  for(let i=0;i<segs.length;i++){
+    const s=segs[i], idx=String(i+1).padStart(2,'0'), slug=slugify(s.title)||('segment-'+idx);
+    if(s.text && s.text.trim())          await writeFile(dir, `tekst-${idx}-${slug}.txt`, s.text.trim());
+    if(s.audioGenerated && s.audioFile)  await writeFile(dir, `audio-${idx}-${slug}.wav`, s.audioFile);
+  }
+}
+async function writeFile(dir, name, data){
+  const fh=await dir.getFileHandle(name,{create:true});
+  const w=await fh.createWritable();
+  await w.write(data);
+  await w.close();
+}
+// Fallback for browsers without the File System Access API: download each file.
+function downloadAllFallback(out){
+  downloadBlob(out.blob,'wideo.'+out.ext);
+  downloadBlob(new Blob([buildChapters()],{type:'text/plain'}),'rozdzialy.txt');
+  segs.forEach((s,i)=>{
+    const idx=String(i+1).padStart(2,'0'), slug=slugify(s.title)||('segment-'+idx);
+    if(s.text && s.text.trim())         downloadBlob(new Blob([s.text.trim()],{type:'text/plain'}),`tekst-${idx}-${slug}.txt`);
+    if(s.audioGenerated && s.audioFile) downloadBlob(s.audioFile,`audio-${idx}-${slug}.wav`);
+  });
+}
+function slugify(t){
+  return (t||'').toLowerCase()
+    .replace(/[ąàáâ]/g,'a').replace(/ć/g,'c').replace(/[ęèéê]/g,'e').replace(/ł/g,'l')
+    .replace(/ń/g,'n').replace(/[óòô]/g,'o').replace(/ś/g,'s').replace(/[źż]/g,'z')
+    .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
+}
+
+// ── FAST PATH: WebCodecs → MP4 (H.264 + AAC), faster than real time ──────
+async function webCodecsOK(){
+  if(!('VideoEncoder' in window) || !('AudioEncoder' in window) || !window.Mp4Muxer) return false;
+  try{
+    const v=await VideoEncoder.isConfigSupported(vConfig());
+    const a=await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',sampleRate:audioCtx.sampleRate,numberOfChannels:2,bitrate:192_000});
+    return !!(v.supported && a.supported);
+  }catch(e){ return false; }
+}
+async function exportWebCodecs(){
+  const FPS=EXPORT_FPS, sr=audioCtx.sampleRate;
+  xp(4,'Inicjalizacja kodera…');
+  const merged=buildMergedAudio();
+  const muxer=new Mp4Muxer.Muxer({
+    target:new Mp4Muxer.ArrayBufferTarget(),
+    video:{codec:'avc',width:EXPORT_W,height:EXPORT_H},
+    audio:{codec:'aac',sampleRate:sr,numberOfChannels:2},
+    fastStart:'in-memory'
+  });
+  const venc=new VideoEncoder({ output:(c,m)=>muxer.addVideoChunk(c,m), error:e=>console.error(e) });
+  venc.configure(vConfig());
+  const aenc=new AudioEncoder({ output:(c,m)=>muxer.addAudioChunk(c,m), error:e=>console.error(e) });
+  aenc.configure({codec:'mp4a.40.2',sampleRate:sr,numberOfChannels:2,bitrate:192_000});
+
+  // video — one VideoFrame per frame, redraw the canvas only when the segment changes.
+  // Canvas is full 1080p; context is scaled so slide() can keep using 1280×720 coords (supersampling).
+  const oc=document.createElement('canvas'); oc.width=EXPORT_W; oc.height=EXPORT_H;
+  const ox=oc.getContext('2d');
+  ox.scale(EXPORT_W/CW, EXPORT_H/CH);
+  const tf=Math.max(1,Math.ceil(totalDur*FPS));
+  const usPerFrame=1e6/FPS;
+  let lastSeg=-1, lastA=-1;
+  for(let f=0;f<tf;f++){
+    const {si,alpha}=frameAt(f/FPS);
+    // redraw on segment change or while fading; skip during static holds
+    if(si!==lastSeg || alpha!==1 || lastA!==1){ slide(ox,segs[si],CW,CH,alpha); lastSeg=si; lastA=alpha; }
+    const vf=new VideoFrame(oc,{timestamp:Math.round(f*usPerFrame),duration:Math.round(usPerFrame)});
+    venc.encode(vf,{keyFrame:f%FPS===0});
+    vf.close();
+    if(venc.encodeQueueSize>FPS*2) await new Promise(r=>setTimeout(r,0));   // backpressure
+    if(f%FPS===0) xp(4+Math.round(f/tf*74),'Wideo '+fmt(f/FPS)+' / '+fmt(totalDur));
+  }
+  xp(80,'Finalizacja wideo…'); await venc.flush();
+
+  // audio — submit in 1s planar chunks
+  xp(84,'Kodowanie audio…');
+  const L=merged.getChannelData(0), R=merged.getChannelData(1), N=merged.length, block=sr;
+  for(let p=0;p<N;p+=block){
+    const len=Math.min(block,N-p);
+    const data=new Float32Array(len*2);
+    data.set(L.subarray(p,p+len),0);
+    data.set(R.subarray(p,p+len),len);
+    const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:len,numberOfChannels:2,timestamp:Math.round(p/sr*1e6),data});
+    aenc.encode(ad); ad.close();
+    if(aenc.encodeQueueSize>8) await new Promise(r=>setTimeout(r,0));
+  }
+  await aenc.flush();
+
+  xp(92,'Pakowanie MP4…');
+  muxer.finalize();
+  return { blob: new Blob([muxer.target.buffer],{type:'video/mp4'}), ext:'mp4' };
+}
+
+// ── FALLBACK: real-time MediaRecorder → WebM ─────────────────────────────
+async function exportRealtime(){
+  const FPS=EXPORT_FPS;
+  const merged=buildMergedAudio();
+  xp(10,'Nagrywanie w czasie rzeczywistym…');
+  const oc=document.createElement('canvas'); oc.width=EXPORT_W; oc.height=EXPORT_H;
+  const ox=oc.getContext('2d');
+  ox.scale(EXPORT_W/CW, EXPORT_H/CH);
+  drawAt(ox,0);
+  const stream=oc.captureStream(FPS);
+  const ad=audioCtx.createMediaStreamDestination();
+  const as=audioCtx.createBufferSource(); as.buffer=merged; as.connect(ad);
+  ad.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+  const mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')?'video/webm;codecs=vp9,opus':'video/webm';
+  const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:EXPORT_BITRATE});
+  const chunks=[]; rec.ondataavailable=e=>{ if(e.data.size>0) chunks.push(e.data); };
+  rec.start(1000);
+  const t0=audioCtx.currentTime; as.start();
+  await new Promise(resolve=>{
+    (function frame(){
+      const el=audioCtx.currentTime-t0;
+      if(el>=totalDur){ resolve(); return; }
+      drawAt(ox, el);                  // redraw each frame so fades animate
+      xp(10+Math.round(el/totalDur*80),'Nagrywanie '+fmt(el)+' / '+fmt(totalDur));
+      requestAnimationFrame(frame);
+    })();
+  });
+  xp(88,'Finalizowanie…'); await new Promise(r=>setTimeout(r,200));
+  rec.stop(); await new Promise(r=>{ rec.onstop=r; });
+  return { blob:new Blob(chunks,{type:mime}), ext:'webm' };
+}
+
+function xp(pct,msg){
+  $('xbarfill').style.width=pct+'%';$('xpct').textContent=pct+'%';$('xstatus').textContent=msg;
+}
+
+// ── INIT ───────────────────────────────────────────────────────────────
+// populate font dropdown
+(function(){
+  const sel = document.getElementById('font-sel');
+  FONTS.forEach(f => {
+    const o = document.createElement('option');
+    o.value = f.value; o.textContent = f.label;
+    if (f.value === D.font) o.selected = true;
+    sel.appendChild(o);
+  });
+})();
+// restore saved control values (before first paint)
+loadSettings();
+// restore collapsed state of the settings panel
+try { if(localStorage.getItem('ytb1-settings-collapsed')==='1'){ $('settings-panel').classList.add('collapsed'); $('settings-chev').textContent='▸'; } } catch(e) {}
+// wait for default font then restore project (segments + audio) or start fresh
+document.fonts.load('400 28px "'+D.font+'"').then(async ()=>{
+  const restored = await loadProject();
+  if(!restored){ addSeg(); addSeg(); }
+  setActive(cur); renderPreview();
+});
+</script>
+</body>
+</html>
