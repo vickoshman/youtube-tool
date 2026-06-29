@@ -1,0 +1,8 @@
+# macOS junk
+.DS_Store
+
+# Rendered full videos are too large for GitHub (>100 MB limit) — keep them local
+wideo.mp4
+/content/final_video1.mp4
+/content/opis_miejsca/final_video.mp4
+/content/opis_przedmiotu/final_video.mp4
